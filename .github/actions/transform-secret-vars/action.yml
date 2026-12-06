@@ -1,0 +1,58 @@
+name: "Terraform secret vars"
+description: Export a JSON secret as masked TF_VAR_* environment variables
+
+inputs:
+  secrets_json:
+    description: JSON object, e.g. {"postgres_admin_pwd":"..."}
+    required: true
+  mode:
+    description: "env or file"
+    required: false
+    default: env
+  working_directory:
+    description: Terraform directory (used in file mode)
+    required: false
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Export as TF_VAR_* environment variables
+      if: inputs.mode == 'env'
+      shell: bash
+      env:
+        SECRETS_JSON: ${{ inputs.secrets_json }}
+      run: |
+        set -euo pipefail
+        
+        jq -e 'type == "object"' <<<"$SECRETS_JSON" >/dev/null \
+          || { echo "::error::secrets_json must be a valid JSON object"; exit 1; }
+        
+        while IFS= read -r key; do
+          if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            echo "::error::Invalid variable name: $key"
+            exit 1
+          fi
+          value="$(jq -r --arg k "$key" \
+            '.[$k] | if type == "string" then . else tojson end' <<<"$SECRETS_JSON")"
+          delim="ghadelim_$(openssl rand -hex 16)"
+          {
+            echo "TF_VAR_${key}<<${delim}"
+            printf '%s\n' "$value"
+            echo "${delim}"
+          } >> "$GITHUB_ENV"
+        done < <(jq -r 'keys[]' <<<"$SECRETS_JSON")
+
+    - name: Write tf.auto.tfvars.json
+      if: inputs.secrets_json != '' && inputs.mode == 'file'
+      shell: bash
+      working-directory: ${{ inputs.working_directory }}
+      env:
+        SECRETS_JSON: ${{ inputs.secrets_json }}
+      run: |
+        set -euo pipefail
+        
+        jq -e 'type == "object"' <<<"$SECRETS_JSON" >/dev/null \
+          || { echo "::error::secrets_json must be a valid JSON object"; exit 1; }
+        
+        umask 077
+        printf '%s' "$SECRETS_JSON" > tf.auto.tfvars.json
