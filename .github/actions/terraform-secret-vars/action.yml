@@ -1,5 +1,5 @@
-name: "Terraform secret vars"
-description: Export a JSON secret as masked TF_VAR_* environment variables
+name: Terraform Secret Vars
+description: Export a JSON secret as masked TF_VAR_* environment variables or auto.tfvars.json JSON file
 
 inputs:
   secrets_json:
