@@ -66,6 +66,8 @@ jobs:
   deploy:
     name: Deploy Azure Infrastructure
     runs-on: ubuntu-latest
+    env:
+      HAS_TF_SECRETS: ${{ secrets.TF_SECRETS_JSON != '' }}
 
     steps:
       - name: Git clone the repository
@@ -119,7 +121,7 @@ jobs:
       # --------------------------------------------------
 
       - name: Export secret Terraform variables
-        if: ${{ secrets.TF_SECRETS_JSON != '' }}
+        if: env.HAS_TF_SECRETS == 'true'
         uses: d4n13l-4lf4/github-workflows/.github/actions/terraform-secret-vars@v0.0.8
         with:
           mode: 'file'
